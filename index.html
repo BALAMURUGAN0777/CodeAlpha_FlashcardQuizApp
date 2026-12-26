@@ -1,0 +1,380 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flashcard Quiz App</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+    background: #101827;
+    color: white;
+    font-family: Arial, sans-serif;
+    text-align: center;
+    padding: 15px;
+}
+
+h1 { color: #38bdf8; }
+
+.container {
+    max-width: 500px;
+    margin: 20px auto;
+    background: #1e293b;
+    padding: 20px;
+    border-radius: 15px;
+}
+
+input {
+    width: 100%;
+    padding: 12px;
+    margin: 8px 0;
+    border-radius: 8px;
+    border: none;
+}
+
+button {
+    background: #0284c7;
+    color: white;
+    border: none;
+    padding: 11px 15px;
+    margin: 5px;
+    border-radius: 8px;
+    font-size: 14px;
+}
+
+.delete { background: #dc2626; }
+.edit { background: #ca8a04; }
+
+.option {
+    display: block;
+    width: 100%;
+    background: #334155;
+    padding: 14px;
+}
+
+.correct { background: #15803d; }
+.wrong { background: #b91c1c; }
+
+.hidden { display: none; }
+
+.card-item {
+    background: #334155;
+    padding: 12px;
+    margin: 10px 0;
+    border-radius: 8px;
+}
+
+#answer { color: #4ade80; }
+#feedback { font-weight: bold; }
+</style>
+</head>
+
+<body>
+
+<h1>📚 Flashcard Quiz App</h1>
+<p>Learn • Practice • Improve</p>
+
+<div class="container">
+<h2>Flashcard</h2>
+
+<h3 id="question"></h3>
+<p id="answer">Click Reveal Answer</p>
+
+<p id="counter"></p>
+
+<button onclick="reveal()">Reveal Answer</button>
+<button onclick="previous()">Previous</button>
+<button onclick="next()">Next</button>
+</div>
+
+<div class="container">
+<h2>Manage Flashcards</h2>
+
+<input id="newQuestion" placeholder="Enter question">
+<input id="newAnswer" placeholder="Enter answer">
+
+<button onclick="addCard()">Add Flashcard</button>
+
+<div id="cardList"></div>
+</div>
+
+<div class="container">
+<h2>MCQ Quiz</h2>
+
+<div id="quizArea">
+<p id="quizProgress"></p>
+<h3 id="quizQuestion"></h3>
+<div id="quizOptions"></div>
+<p id="feedback"></p>
+<button id="nextQuiz" onclick="nextQuizQuestion()" disabled>
+Next Question
+</button>
+</div>
+
+<div id="quizResult" class="hidden">
+<h2>Quiz Completed!</h2>
+<h3 id="score"></h3>
+<button onclick="restartQuiz()">Restart Quiz</button>
+</div>
+</div>
+
+<script>
+
+const defaultCards = [
+{
+question: "What is Java?",
+answer: "Java is an object-oriented programming language.",
+options: ["Operating System", "Programming Language", "Browser", "Database"],
+correct: 1
+},
+{
+question: "What is HTML?",
+answer: "HTML stands for HyperText Markup Language.",
+options: ["Hyper Text Markup Language", "High Text Machine Language", "Home Tool Markup Language", "Hyper Transfer Language"],
+correct: 0
+},
+{
+question: "What is CSS?",
+answer: "CSS is used to style web pages.",
+options: ["Programming Language", "Database", "Style Sheet Language", "Operating System"],
+correct: 2
+},
+{
+question: "Which language is used in AI?",
+answer: "Python is widely used in Artificial Intelligence.",
+options: ["HTML", "Python", "CSS", "XML"],
+correct: 1
+}
+];
+
+let cards;
+
+try {
+    const saved = localStorage.getItem("flashcards");
+    cards = saved ? JSON.parse(saved) : defaultCards;
+    if (!Array.isArray(cards)) cards = defaultCards;
+} catch (e) {
+    cards = defaultCards;
+}
+
+let current = 0;
+let quizIndex = 0;
+let score = 0;
+let answered = false;
+let editingIndex = -1;
+
+function saveCards() {
+    localStorage.setItem("flashcards", JSON.stringify(cards));
+}
+
+function displayCard() {
+    if (!cards.length) {
+        document.getElementById("question").innerText = "No flashcards yet!";
+        document.getElementById("answer").innerText = "Add a flashcard below.";
+        document.getElementById("counter").innerText = "0 cards";
+        return;
+    }
+
+    current = (current + cards.length) % cards.length;
+
+    document.getElementById("question").innerText = cards[current].question;
+    document.getElementById("answer").innerText = "Click Reveal Answer";
+    document.getElementById("counter").innerText =
+        "Card " + (current + 1) + " of " + cards.length;
+}
+
+function reveal() {
+    if (cards.length) {
+        document.getElementById("answer").innerText = cards[current].answer;
+    }
+}
+
+function next() {
+    if (cards.length) {
+        current = (current + 1) % cards.length;
+        displayCard();
+    }
+}
+
+function previous() {
+    if (cards.length) {
+        current = (current - 1 + cards.length) % cards.length;
+        displayCard();
+    }
+}
+
+function addCard() {
+    const q = document.getElementById("newQuestion").value.trim();
+    const a = document.getElementById("newAnswer").value.trim();
+
+    if (!q || !a) {
+        alert("Please enter both question and answer!");
+        return;
+    }
+
+    if (editingIndex >= 0) {
+        cards[editingIndex].question = q;
+        cards[editingIndex].answer = a;
+        editingIndex = -1;
+    } else {
+        cards.push({
+            question: q,
+            answer: a,
+            options: [a, "Option B", "Option C", "Option D"],
+            correct: 0
+        });
+    }
+
+    saveCards();
+
+    document.getElementById("newQuestion").value = "";
+    document.getElementById("newAnswer").value = "";
+    document.querySelector("#newQuestion").placeholder = "Enter question";
+
+    current = cards.length - 1;
+    displayCard();
+    showCards();
+}
+
+function showCards() {
+    const list = document.getElementById("cardList");
+    list.innerHTML = "";
+
+    cards.forEach((card, index) => {
+        const item = document.createElement("div");
+        item.className = "card-item";
+
+        const title = document.createElement("p");
+        title.textContent = card.question;
+
+        const editBtn = document.createElement("button");
+        editBtn.className = "edit";
+        editBtn.textContent = "Edit";
+        editBtn.onclick = () => editCard(index);
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.className = "delete";
+        deleteBtn.textContent = "Delete";
+        deleteBtn.onclick = () => deleteCard(index);
+
+        item.append(title, editBtn, deleteBtn);
+        list.appendChild(item);
+    });
+}
+
+function editCard(index) {
+    editingIndex = index;
+
+    document.getElementById("newQuestion").value = cards[index].question;
+    document.getElementById("newAnswer").value = cards[index].answer;
+
+    document.querySelector("#newQuestion").placeholder = "Editing question";
+}
+
+function deleteCard(index) {
+    if (!confirm("Delete this flashcard?")) return;
+
+    cards.splice(index, 1);
+
+    if (current >= cards.length) current = Math.max(0, cards.length - 1);
+
+    editingIndex = -1;
+    saveCards();
+    displayCard();
+    showCards();
+}
+
+function loadQuiz() {
+    if (!cards.length) {
+        document.getElementById("quizQuestion").innerText = "Add flashcards to start the quiz.";
+        document.getElementById("quizOptions").innerHTML = "";
+        return;
+    }
+
+    const q = cards[quizIndex % cards.length];
+
+    answered = false;
+
+    document.getElementById("quizProgress").innerText =
+        "Question " + (quizIndex + 1) + " of " + cards.length;
+
+    document.getElementById("quizQuestion").innerText = q.question;
+    document.getElementById("feedback").innerText = "";
+    document.getElementById("nextQuiz").disabled = true;
+
+    const options = document.getElementById("quizOptions");
+    options.innerHTML = "";
+
+    const choices = Array.isArray(q.options) && q.options.length === 4
+        ? q.options : [q.answer, "Option B", "Option C", "Option D"];
+
+    choices.forEach((choice, index) => {
+        const btn = document.createElement("button");
+        btn.className = "option";
+        btn.textContent = choice;
+        btn.onclick = () => checkQuiz(index, btn, q, choices);
+        options.appendChild(btn);
+    });
+}
+
+function checkQuiz(selected, btn, q, choices) {
+    if (answered) return;
+    answered = true;
+
+    const correct = choices === q.options ? q.correct : 0;
+    const buttons = document.querySelectorAll(".option");
+
+    buttons.forEach((button, index) => {
+        button.disabled = true;
+        if (index === correct) button.classList.add("correct");
+    });
+
+    if (selected === correct) {
+        score++;
+        document.getElementById("feedback").innerText = "Correct! ✅";
+        document.getElementById("feedback").style.color = "#4ade80";
+    } else {
+        btn.classList.add("wrong");
+        document.getElementById("feedback").innerText = "Incorrect! ❌";
+        document.getElementById("feedback").style.color = "#f87171";
+    }
+
+    document.getElementById("nextQuiz").disabled = false;
+}
+
+function nextQuizQuestion() {
+    if (!answered) return;
+
+    quizIndex++;
+
+    if (quizIndex < cards.length) {
+        loadQuiz();
+    } else {
+        document.getElementById("quizArea").classList.add("hidden");
+        document.getElementById("quizResult").classList.remove("hidden");
+        document.getElementById("score").innerText =
+            "Your Score: " + score + " / " + cards.length;
+    }
+}
+
+function restartQuiz() {
+    quizIndex = 0;
+    score = 0;
+
+    document.getElementById("quizArea").classList.remove("hidden");
+    document.getElementById("quizResult").classList.add("hidden");
+
+    loadQuiz();
+}
+
+displayCard();
+showCards();
+loadQuiz();
+
+</script>
+
+</body>
+</html>
